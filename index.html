@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>分數排大小</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { 
+            touch-action: manipulation; 
+            -webkit-user-select: none; 
+            user-select: none; 
+            font-family: 'Noto Sans TC', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .fraction-card {
+            width: 80px; height: 110px;
+            background: white; border: 3px solid #4f46e5;
+            border-radius: 12px; display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            cursor: grab; transition: transform 0.1s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .fraction-card:active { cursor: grabbing; transform: scale(0.95); }
+        .num, .den { font-size: 1.8rem; font-weight: 800; font-family: 'Times New Roman', serif; line-height: 1; }
+        .fraction-line { width: 40px; height: 3px; background-color: #1e293b; margin: 4px 0; }
+        .symbol-card {
+            width: 60px; height: 60px; background: #fef3c7; border: 3px solid #f59e0b;
+            border-radius: 10px; display: flex; align-items: center; justify-content: center;
+            font-size: 2rem; font-weight: 900; color: #d97706; cursor: grab;
+        }
+        .drop-slot {
+            width: 90px; height: 120px; border: 3px dashed #cbd5e1;
+            border-radius: 16px; display: flex; align-items: center; justify-content: center;
+            background: #f8fafc;
+        }
+        .symbol-slot {
+            width: 65px; height: 65px; border: 3px dashed #fcd34d;
+            border-radius: 10px; background: #fffdf5; display: flex; align-items: center; justify-content: center;
+        }
+        .step-locked { opacity: 0.4; pointer-events: none; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen flex flex-col items-center p-2 sm:p-4">
+
+    <div class="max-w-4xl w-full bg-white rounded-[2rem] shadow-2xl overflow-hidden border-2 border-indigo-100">
+        <div class="bg-indigo-600 p-4 text-white text-center">
+            <h1 class="text-2xl font-black mb-1">分數排大小</h1>
+            <p id="instruction" class="text-indigo-100 font-bold">請將分數由小到大排列</p>
+        </div>
+
+        <div class="px-6 py-2 bg-slate-100 border-b flex justify-between items-center text-slate-600 font-bold">
+            <span id="progressText">第 1 / 10 題</span>
+            <span id="scoreText">積分：0</span>
+        </div>
+
+        <div class="p-4 sm:p-8">
+            <div id="hintArea" class="hidden mb-6 bg-amber-50 border-2 border-amber-200 p-4 rounded-xl text-amber-900 font-bold text-center">
+                <div id="hintText"></div>
+            </div>
+
+            <div id="mixedGuide" class="hidden bg-indigo-50 p-4 rounded-3xl mb-6 border-2 border-indigo-200 shadow-inner">
+                <h3 class="text-indigo-900 text-lg font-black text-center mb-4">💡 思考引導：請比較以下分數</h3>
+                <div id="symbolSource" class="flex justify-center gap-8 mb-6">
+                    <div class="symbol-card" draggable="true" data-sym=">">></div>
+                    <div class="symbol-card" draggable="true" data-sym="<"><</div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="flex flex-col items-center bg-white p-3 rounded-xl shadow-sm border border-indigo-100">
+                        <span class="text-xs font-black text-indigo-600 mb-2">第一步：分母相同看分子</span>
+                        <div class="flex items-center gap-3">
+                            <div id="g1-f1"></div><div class="symbol-slot" id="slot-g1" data-slot="g1" onclick="clearSymbolSlot('g1')"></div><div id="g1-f2"></div>
+                        </div>
+                    </div>
+                    <div class="flex flex-col items-center bg-white p-3 rounded-xl shadow-sm border border-indigo-100">
+                        <span class="text-xs font-black text-indigo-600 mb-2">第二步：分子相同看分母</span>
+                        <div class="flex items-center gap-3">
+                            <div id="g2-f1"></div><div class="symbol-slot" id="slot-g2" data-slot="g2" onclick="clearSymbolSlot('g2')"></div><div id="g2-f2"></div>
+                        </div>
+                    </div>
+                </div>
+                <button onclick="verifyMixedGuide()" class="mt-4 w-full bg-indigo-600 text-white py-2 rounded-xl font-bold">確認引導結果</button>
+            </div>
+
+            <div id="mainSortArea">
+                <div class="mb-8">
+                    <p class="text-center text-slate-400 font-bold text-sm mb-3">請點擊卡片放入空格，或直接拖拉</p>
+                    <div id="sourceContainer" class="flex justify-center gap-4 min-h-[120px] flex-wrap"></div>
+                </div>
+                <div class="bg-slate-50 p-6 rounded-3xl border-2 border-slate-200 flex justify-center items-center gap-3 shadow-inner">
+                    <div class="drop-slot" data-index="0" onclick="handleSlotClick(0)"></div>
+                    <div id="main-sym-1" class="text-3xl font-black text-slate-300"><</div>
+                    <div class="drop-slot" data-index="1" onclick="handleSlotClick(1)"></div>
+                    <div id="main-sym-2" class="text-3xl font-black text-slate-300"><</div>
+                    <div class="drop-slot" data-index="2" onclick="handleSlotClick(2)"></div>
+                </div>
+            </div>
+
+            <div class="mt-8 flex flex-col items-center">
+                <div id="feedback" class="text-xl font-black mb-4 h-6"></div>
+                <button id="checkBtn" onclick="checkOrder()" class="px-12 py-4 bg-indigo-600 text-white rounded-xl font-black text-xl w-full max-w-sm shadow-lg">檢查結果</button>
+                <button id="nextBtn" onclick="nextQuestion()" class="hidden px-12 py-4 bg-emerald-600 text-white rounded-xl font-black text-xl w-full max-w-sm shadow-lg">下一題 ➔</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="endScreen" class="hidden fixed inset-0 bg-indigo-900 text-white flex flex-col items-center justify-center p-8 z-50">
+        <div class="text-8xl mb-4">⭐</div>
+        <h2 class="text-4xl font-black mb-4">分數排大小：挑戰成功！</h2>
+        <div class="text-2xl mb-10">你的總積分：<span id="finalScore" class="text-yellow-400 text-4xl">0</span></div>
+        <button onclick="location.reload()" class="px-12 py-4 bg-white text-indigo-900 rounded-2xl font-black text-2xl hover:bg-indigo-100">再玩一次</button>
+    </div>
+
+    <script>
+        const state = {
+            currentIdx: 0, score: 0, questions: [],
+            isAscending: true, hasFailedOnce: false,
+            guideAnswers: { g1: null, g2: null }
+        };
+
+        // 題目池：所有比較皆為同分子或同分母
+        const poolBasic = [
+            { items: [[2, 7], [4, 7], [6, 7]], type: 'sameDen' },
+            { items: [[1, 9], [4, 9], [8, 9]], type: 'sameDen' },
+            { items: [[1, 10], [1, 5], [1, 2]], type: 'sameNum' },
+            { items: [[3, 8], [3, 6], [3, 4]], type: 'sameNum' },
+            { items: [[5, 12], [7, 12], [11, 12]], type: 'sameDen' },
+            { items: [[4, 11], [4, 9], [4, 5]], type: 'sameNum' },
+            { items: [[2, 15], [8, 15], [14, 15]], type: 'sameDen' }
+        ];
+
+        // 邏輯鏈混合題型 (A-B同分母, B-C同分子)
+        const poolMixed = [
+            { items: [[1, 6], [5, 6], [5, 9]], type: 'mixed', g1: [[1,6], [5,6]], g2: [[5,6], [5,9]] },
+            { items: [[2, 7], [2, 5], [4, 5]], type: 'mixed', g1: [[2,5], [4,5]], g2: [[2,7], [2,5]] },
+            { items: [[3, 10], [7, 10], [7, 8]], type: 'mixed', g1: [[3,10], [7,10]], g2: [[7,10], [7,8]] },
+            { items: [[1, 4], [3, 4], [3, 10]], type: 'mixed', g1: [[1,4], [3,4]], g2: [[3,4], [3,10]] }
+        ];
+
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        function initGame() {
+            let b = [...poolBasic]; let m = [...poolMixed];
+            shuffle(b); shuffle(m);
+            state.questions = [...b.slice(0, 7), ...m.slice(0, 3)];
+            shuffle(state.questions);
+            renderQuestion();
+        }
+
+        function renderQuestion() {
+            const q = state.questions[state.currentIdx];
+            state.isAscending = Math.random() > 0.5;
+            state.hasFailedOnce = false;
+            state.guideAnswers = { g1: null, g2: null };
+
+            document.getElementById('hintArea').classList.add('hidden');
+            document.getElementById('mixedGuide').classList.add('hidden');
+            document.getElementById('mainSortArea').classList.remove('step-locked');
+            document.getElementById('feedback').innerText = "";
+            document.getElementById('checkBtn').classList.remove('hidden');
+            document.getElementById('nextBtn').classList.add('hidden');
+            document.getElementById('progressText').innerText = `第 ${state.currentIdx + 1} / 10 題`;
+            
+            const ins = document.getElementById('instruction');
+            const s1 = document.getElementById('main-sym-1');
+            const s2 = document.getElementById('main-sym-2');
+            ins.innerText = state.isAscending ? "請將分數由「小到大」排列" : "請將分數由「大到小」排列";
+            s1.innerText = state.isAscending ? "<" : ">";
+            s2.innerText = state.isAscending ? "<" : ">";
+
+            const source = document.getElementById('sourceContainer');
+            source.innerHTML = '';
+            let cards = [...q.items]; shuffle(cards);
+            cards.forEach((item, i) => source.appendChild(createCard(item[0], item[1], `c-${i}`)));
+
+            document.querySelectorAll('.drop-slot').forEach(s => s.innerHTML = '');
+            document.querySelectorAll('.symbol-slot').forEach(s => s.innerHTML = '');
+            setupEvents();
+        }
+
+        function createCard(num, den, id) {
+            const card = document.createElement('div');
+            card.className = 'fraction-card';
+            card.draggable = true; card.id = id;
+            card.dataset.value = num / den;
+            card.innerHTML = `<span class="num">${num}</span><div class="fraction-line"></div><span class="den">${den}</span>`;
+            card.onclick = () => {
+                if(card.parentElement.classList.contains('drop-slot')) {
+                    document.getElementById('sourceContainer').appendChild(card);
+                } else {
+                    const slot = Array.from(document.querySelectorAll('.drop-slot')).find(s => s.children.length === 0);
+                    if(slot) slot.appendChild(card);
+                }
+            };
+            return card;
+        }
+
+        function setupEvents() {
+            document.querySelectorAll('.fraction-card').forEach(c => {
+                c.ondragstart = e => { e.dataTransfer.setData('type', 'card'); e.dataTransfer.setData('id', c.id); };
+            });
+            document.querySelectorAll('.drop-slot').forEach(s => {
+                s.ondragover = e => e.preventDefault();
+                s.ondrop = e => {
+                    if(e.dataTransfer.getData('type') !== 'card' || s.children.length > 0) return;
+                    const card = document.getElementById(e.dataTransfer.getData('id'));
+                    if(card) s.appendChild(card);
+                };
+            });
+            document.querySelectorAll('.symbol-card').forEach(c => {
+                c.ondragstart = e => { e.dataTransfer.setData('type', 'sym'); e.dataTransfer.setData('sym', c.dataset.sym); };
+            });
+            document.querySelectorAll('.symbol-slot').forEach(s => {
+                s.ondragover = e => e.preventDefault();
+                s.ondrop = e => {
+                    if(e.dataTransfer.getData('type') !== 'sym' || s.innerHTML.trim() !== '') return;
+                    const sym = e.dataTransfer.getData('sym');
+                    s.innerHTML = `<span class="text-3xl font-black text-indigo-600">${sym}</span>`;
+                    state.guideAnswers[s.dataset.slot] = sym;
+                };
+            });
+        }
+
+        function clearSymbolSlot(slotId) {
+            const s = document.getElementById(`slot-${slotId}`);
+            s.innerHTML = ''; state.guideAnswers[slotId] = null;
+        }
+
+        function handleSlotClick(idx) {
+            const slot = document.querySelector(`.drop-slot[data-index="${idx}"]`);
+            if(slot.children[0]) document.getElementById('sourceContainer').appendChild(slot.children[0]);
+        }
+
+        function checkOrder() {
+            const slots = Array.from(document.querySelectorAll('.drop-slot'));
+            const userValues = slots.map(s => s.children[0] ? parseFloat(s.children[0].dataset.value) : null);
+
+            if(userValues.includes(null)) { showFeedback("請將所有卡片排好！", "text-rose-500"); return; }
+
+            const isCorrect = state.isAscending ? 
+                (userValues[0] < userValues[1] && userValues[1] < userValues[2]) :
+                (userValues[0] > userValues[1] && userValues[1] > userValues[2]);
+
+            if(isCorrect) {
+                state.score += state.hasFailedOnce ? 5 : 10;
+                document.getElementById('scoreText').innerText = `積分：${state.score}`;
+                showFeedback("🎊 答對了！你太棒了！", "text-emerald-600");
+                document.getElementById('checkBtn').classList.add('hidden');
+                document.getElementById('nextBtn').classList.remove('hidden');
+            } else {
+                const q = state.questions[state.currentIdx];
+                if(q.type === 'mixed' && !state.hasFailedOnce) activateMixedGuide(q);
+                else {
+                    showFeedback("❌ 順序不對，再挑戰看看！", "text-rose-600");
+                    showHint(q.type);
+                    slots.forEach(s => { if(s.children[0]) document.getElementById('sourceContainer').appendChild(s.children[0]); });
+                }
+            }
+        }
+
+        function activateMixedGuide(q) {
+            state.hasFailedOnce = true;
+            document.getElementById('mixedGuide').classList.remove('hidden');
+            document.getElementById('mainSortArea').classList.add('step-locked');
+            document.getElementById('checkBtn').classList.add('hidden');
+            
+            const render = f => `<div class="flex flex-col items-center"><span class="text-2xl font-bold">${f[0]}</span><div class="w-8 h-1 bg-black"></div><span class="text-2xl font-bold">${f[1]}</span></div>`;
+            document.getElementById('g1-f1').innerHTML = render(q.g1[0]);
+            document.getElementById('g1-f2').innerHTML = render(q.g1[1]);
+            document.getElementById('g2-f1').innerHTML = render(q.g2[0]);
+            document.getElementById('g2-f2').innerHTML = render(q.g2[1]);
+        }
+
+        function verifyMixedGuide() {
+            const q = state.questions[state.currentIdx];
+            const getSym = f => (f[0][0]/f[0][1] > f[1][0]/f[1][1] ? ">" : "<");
+            if(state.guideAnswers.g1 === getSym(q.g1) && state.guideAnswers.g2 === getSym(q.g2)) {
+                document.getElementById('mixedGuide').classList.add('opacity-50');
+                document.getElementById('mixedGuide').style.pointerEvents = 'none';
+                document.getElementById('mainSortArea').classList.remove('step-locked');
+                document.getElementById('checkBtn').classList.remove('hidden');
+                showFeedback("✅ 推導正確！請利用結論重新排序卡片。", "text-emerald-600");
+            } else {
+                showFeedback("❌ 符號放錯了喔，再看一次！", "text-rose-600");
+                document.querySelectorAll('.symbol-slot').forEach(s => s.innerHTML = '');
+            }
+        }
+
+        function showHint(type) {
+            const h = {
+                sameDen: "💡 提示：分母一樣時，分子越大，分數就越大！",
+                sameNum: "💡 提示：分子一樣時，分母越大（平分更多份），每一份就越小！",
+                mixed: "💡 提示：先比兩個分母一樣的，再比兩個分子一樣的。"
+            };
+            document.getElementById('hintArea').classList.remove('hidden');
+            document.getElementById('hintText').innerText = h[type];
+        }
+
+        function showFeedback(msg, cls) {
+            const fb = document.getElementById('feedback');
+            fb.innerText = msg; fb.className = `text-xl font-black mb-4 ${cls}`;
+        }
+
+        function nextQuestion() {
+            if(state.currentIdx < 9) { state.currentIdx++; renderQuestion(); }
+            else { 
+                document.getElementById('endScreen').classList.remove('hidden');
+                document.getElementById('finalScore').innerText = state.score;
+            }
+        }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>
